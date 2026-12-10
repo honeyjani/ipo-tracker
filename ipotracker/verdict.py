@@ -1,4 +1,5 @@
 """The backtested apply/skip rule and its plain-language wording."""
+import math
 from datetime import datetime, time
 
 from .models import Ipo, Stats, Verdict
@@ -19,7 +20,10 @@ def rule(qib: float, total: float) -> str:
 
 
 def _x(v: float) -> str:
-    return f"{v:.1f}x" if v < 10 else f"{v:.0f}x"
+    # Truncate, never round up, so a number never looks like it reached a threshold it missed.
+    digits = 1 if v >= 10 else 2
+    cut = math.floor(v * 10 ** digits + 1e-9) / 10 ** digits
+    return f"{cut:.{digits}f}".rstrip("0").rstrip(".") + "x"
 
 
 def _reason(label: str, qib: float, total: float, stats: dict[str, Stats] | None) -> str:

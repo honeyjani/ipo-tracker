@@ -76,3 +76,18 @@ def test_allotment_text():
 
 def test_lot_cost():
     assert lot_cost(422.0, 35) == 14770.0 and lot_cost(None, 35) is None
+
+
+def test_reason_does_not_round_across_threshold():
+    v = verdict_for(mk(qib=1.98, total=3.5), datetime(2026, 12, 10, 15))
+    assert v.label == "red" and "1.98x" in v.reason
+
+
+def test_reason_never_displays_above_threshold():
+    v = verdict_for(mk(qib=19.96, total=50), datetime(2026, 12, 10, 15))
+    assert v.label == "yellow" and "19.9x" in v.reason and "20x" not in v.reason
+
+
+def test_number_display_survives_float_error():
+    v = verdict_for(mk(qib=0.29, total=1.15), datetime(2026, 12, 10, 15))
+    assert "0.29x" in v.reason and "1.15x" in v.reason

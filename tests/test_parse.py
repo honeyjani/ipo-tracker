@@ -65,3 +65,20 @@ def test_merge_subscription_fixture():
 
 def test_join_listed_reproduces_backtest_count():
     assert len(join_listed(load("r21_2026.json"), load("r236_2026.json"))) == 114
+
+
+def test_merge_matches_shortened_name():
+    from ipotracker.models import Ipo
+    ipo = Ipo("Mehta Hitech", "IPO", "CT", None, date(2026, 12, 10), 240.0, 60, None, None)
+    sub = [{"Company": '<a href="x">Mehta Hitech Industries Ltd.</a> <span>CT</span>', "QIB (x)": 1.69,
+            "NII (x)": 3, "Retail (x)": 15.83, "Total (x)": 24.2},
+           {"Company": '<a href="y">Mehtab Foods Ltd.</a>', "QIB (x)": 50, "NII (x)": 1, "Retail (x)": 1, "Total (x)": 50}]
+    assert merge_subscription([ipo], sub)[0].qib == 1.69
+
+
+def test_merge_ambiguous_prefix_matches_nothing():
+    from ipotracker.models import Ipo
+    ipo = Ipo("Mehta", "IPO", "O", None, date(2026, 12, 10), 1.0, 1, None, None)
+    sub = [{"Company": "<a>Mehta Hitech Ltd.</a>", "QIB (x)": 1, "NII (x)": 1, "Retail (x)": 1, "Total (x)": 1},
+           {"Company": "<a>Mehta Foods Ltd.</a>", "QIB (x)": 9, "NII (x)": 9, "Retail (x)": 9, "Total (x)": 9}]
+    assert merge_subscription([ipo], sub)[0].qib is None

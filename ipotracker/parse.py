@@ -91,10 +91,22 @@ def parse_live_rows(rows: list[dict], today: date) -> list[Ipo]:
     return ipos
 
 
+def _find(key: str, by_name: dict[str, dict]) -> dict | None:
+    """Exact name match, else the single name whose words start with (or are the start of) this one's."""
+    if key in by_name:
+        return by_name[key]
+    words = key.split()
+    if not words:
+        return None
+    hits = [r for name, r in by_name.items()
+            if (n := name.split()) and (n[:len(words)] == words or words[:len(n)] == n)]
+    return hits[0] if len(hits) == 1 else None
+
+
 def merge_subscription(ipos: list[Ipo], sub_rows: list[dict]) -> list[Ipo]:
     by_name = {normalise_name(_company_name(r.get("Company", ""))): r for r in sub_rows}
     for ipo in ipos:
-        r = by_name.get(normalise_name(ipo.name))
+        r = _find(normalise_name(ipo.name), by_name)
         if r is None:
             continue
         ipo.qib = to_float(r.get("QIB (x)"))
