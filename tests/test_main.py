@@ -43,3 +43,29 @@ def test_main_live_bad_format_shows_banner(tmp_path, monkeypatch):
     _patch(monkeypatch, live=lambda today: [{"unexpected": 1}])
     html = ipo.main(["--no-open"], now=NOW, out=tmp_path / "r.html", history_path=tmp_path / "h.csv").read_text()
     assert "Live IPO list: unexpected data format" in html and "Live IPO data unavailable" in html
+
+
+def test_main_renamed_subscription_column_shows_banner(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    rows = [{("QIB-x" if k == "QIB (x)" else k): v for k, v in r.items()} for r in load("r21_2026.json")]
+    monkeypatch.setattr(fetch, "fetch_subscription", lambda today: rows)
+    html = ipo.main(["--no-open"], now=NOW, out=tmp_path / "r.html", history_path=tmp_path / "h.csv").read_text()
+    assert "Subscription numbers: unexpected data format" in html
+
+
+def test_main_renamed_listing_column_shows_banner(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    rows = [{("Gain" if k == "Listing Day Gain (%)" else k): v for k, v in r.items()} for r in load("r236_2026.json")]
+    monkeypatch.setattr(fetch, "fetch_listings", lambda today: rows)
+    html = ipo.main(["--no-open"], now=NOW, out=tmp_path / "r.html", history_path=tmp_path / "h.csv").read_text()
+    assert "Listing results: unexpected data format" in html
+
+
+def test_main_unparseable_close_date_shows_banner(tmp_path, monkeypatch):
+    rows = load("gmp_live_2026-12-10.json")
+    for r in rows:
+        if r["~ipo_name"] == "Lalbaba Engineering":
+            r["Close"] = "2026/12/14"
+    _patch(monkeypatch, live=lambda today: rows)
+    html = ipo.main(["--no-open"], now=NOW, out=tmp_path / "r.html", history_path=tmp_path / "h.csv").read_text()
+    assert "Live IPO list: unexpected date format" in html

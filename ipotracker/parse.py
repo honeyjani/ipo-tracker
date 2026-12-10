@@ -91,22 +91,40 @@ def parse_live_rows(rows: list[dict], today: date) -> list[Ipo]:
     return ipos
 
 
-def _find(key: str, by_name: dict[str, dict]) -> dict | None:
-    """Exact name match, else the single name whose words start with (or are the start of) this one's."""
-    if key in by_name:
-        return by_name[key]
+def _require(rows: list[dict], keys: tuple[str, ...]) -> None:
+    for r in rows:
+        missing = [k for k in keys if k not in r]
+        if missing:
+            raise KeyError(missing[0])
+
+
+_SUB_KEYS = ("Company", "QIB (x)", "Total (x)", "~Issue_Close_Date")
+
+
+def _find(ipo: Ipo, sub_rows: list[dict]) -> dict | None:
+    """Match on the same close date: exact name first, else the one name that is a word-prefix of the other.
+    Without a close date only an exact name match counts, so an old IPO's numbers are never attached."""
+    key = normalise_name(ipo.name)
     words = key.split()
+    named = [(normalise_name(_company_name(r["Company"])), r) for r in sub_rows]
+    if ipo.close_date is None:
+        exact = [r for name, r in named if name == key]
+        return exact[0] if len(exact) == 1 else None
+    same_day = [(name, r) for name, r in named if str(r["~Issue_Close_Date"])[:10] == ipo.close_date.isoformat()]
+    exact = [r for name, r in same_day if name == key]
+    if exact:
+        return exact[0]
     if not words:
         return None
-    hits = [r for name, r in by_name.items()
+    hits = [r for name, r in same_day
             if (n := name.split()) and (n[:len(words)] == words or words[:len(n)] == n)]
     return hits[0] if len(hits) == 1 else None
 
 
 def merge_subscription(ipos: list[Ipo], sub_rows: list[dict]) -> list[Ipo]:
-    by_name = {normalise_name(_company_name(r.get("Company", ""))): r for r in sub_rows}
+    _require(sub_rows, _SUB_KEYS)
     for ipo in ipos:
-        r = _find(normalise_name(ipo.name), by_name)
+        r = _find(ipo, sub_rows)
         if r is None:
             continue
         ipo.qib = to_float(r.get("QIB (x)"))
@@ -117,7 +135,9 @@ def merge_subscription(ipos: list[Ipo], sub_rows: list[dict]) -> list[Ipo]:
 
 
 def join_listed(sub_rows: list[dict], listing_rows: list[dict]) -> list[ListedIpo]:
-    gains = {r["~id"]: to_float(r.get("Listing Day Gain (%)")) for r in listing_rows}
+    _require(sub_rows, _SUB_KEYS + ("~id",))
+    _require(listing_rows, ("~id", "Listing Day Gain (%)"))
+    gains = {r["~id"]: to_float(r["Listing Day Gain (%)"]) for r in listing_rows}
     out = []
     for r in sub_rows:
         gain = gains.get(r["~id"])

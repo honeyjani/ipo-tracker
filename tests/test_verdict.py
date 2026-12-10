@@ -91,3 +91,13 @@ def test_reason_never_displays_above_threshold():
 def test_number_display_survives_float_error():
     v = verdict_for(mk(qib=0.29, total=1.15), datetime(2026, 12, 10, 15))
     assert "0.29x" in v.reason and "1.15x" in v.reason
+
+
+def test_morning_provisional_red_says_check_after_3pm():
+    v = verdict_for(mk(qib=1.0, total=1.5), datetime(2026, 12, 10, 10, 30))
+    assert v.label == "red" and not v.final and "after 3 pm" in v.reason
+
+
+def test_late_afternoon_provisional_has_no_recheck_advice():
+    v = verdict_for(mk(qib=1.0, total=1.5), datetime(2026, 12, 10, 15, 30))
+    assert "after 3 pm" not in v.reason

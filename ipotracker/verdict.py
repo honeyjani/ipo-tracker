@@ -9,6 +9,7 @@ TOTAL_GREEN = 10
 RED_BELOW = 2
 CLOSE_TIME = time(17, 0)
 EARLY_CUTOFF = time(12, 0)
+RECHECK_AFTER = time(15, 0)
 
 
 def rule(qib: float, total: float) -> str:
@@ -56,7 +57,8 @@ def verdict_for(ipo: Ipo, now: datetime, stats: dict[str, Stats] | None = None) 
         return Verdict(label, True, reason)
     if label == "green" and now.time() < EARLY_CUTOFF:
         label = "leaning_green"
-        reason += " It's still morning, so check again later."
+    if now.time() < RECHECK_AFTER:
+        reason += " Big institutions usually bid late on the last day, so check again after 3 pm."
     return Verdict(label, False, reason, as_of=now.strftime("%H:%M"))
 
 

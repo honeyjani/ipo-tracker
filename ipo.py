@@ -35,6 +35,8 @@ def main(argv: list[str] | None = None, now: datetime | None = None, out: Path =
     listing_rows = _try(errors, "Listing results", fetch.fetch_listings, today)
 
     ipos = _try(errors, "Live IPO list", parse_live_rows, live_rows, today) if live_rows is not None else None
+    if ipos is not None and any(i.status in ("O", "CT") and i.close_date is None for i in ipos):
+        errors.append("Live IPO list: unexpected date format")
     if ipos is not None and sub_rows is not None:
         merged = _try(errors, "Subscription numbers", merge_subscription, ipos, sub_rows)
         ipos = merged if merged is not None else ipos
