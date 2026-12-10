@@ -1,3 +1,4 @@
+# Runs the IPO check, updates the dashboard and sends Telegram alerts.
 name: IPO check
 
 on:
