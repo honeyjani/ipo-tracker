@@ -1,0 +1,5 @@
+data/
+ipo_report.html
+__pycache__/
+.pytest_cache/
+.superpowers/
