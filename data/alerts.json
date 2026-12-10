@@ -3,10 +3,5 @@
   "errors_sent": [],
   "morning": "2026-12-10",
   "pinned_id": 7,
-  "sent": {
-    "2026-12-10": {
-      "Mehta Hitech": "green",
-      "Milestone Gears": "red"
-    }
-  }
+  "sent": {}
 }
