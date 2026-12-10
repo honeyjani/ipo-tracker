@@ -3,6 +3,8 @@ import html
 import re
 from datetime import date
 
+from .models import Ipo, ListedIpo
+
 _TAG = re.compile(r"<[^>]+>")
 _NUMBER = re.compile(r"-?\d[\d,]*\.?\d*")
 _DAY_MONTH = re.compile(r"(\d{1,2})-([A-Za-z]{3})")
@@ -56,3 +58,67 @@ def parse_day_month(s: str, today: date) -> date | None:
         except ValueError:
             pass
     return min(candidates, key=lambda d: abs((d - today).days)) if candidates else None
+
+
+_LIVE_KEYS = ("~ipo_name", "~IPO_Category", "~ipo_status1", "Open", "Close", "Price (₹)", "Lot", "GMP")
+_FIRST_LINK = re.compile(r"<a\b[^>]*>(.*?)</a>", re.S)
+
+
+def _company_name(cell: str) -> str:
+    m = _FIRST_LINK.search(cell or "")
+    return strip_html(m.group(1) if m else cell)
+
+
+def parse_live_rows(rows: list[dict], today: date) -> list[Ipo]:
+    ipos = []
+    for r in rows:
+        missing = [k for k in _LIVE_KEYS if k not in r]
+        if missing:
+            raise KeyError(missing[0])
+        gmp, gmp_pct = parse_gmp_field(r["GMP"])
+        lot = to_float(r["Lot"])
+        ipos.append(Ipo(
+            name=strip_html(r["~ipo_name"]),
+            category=strip_html(r["~IPO_Category"]),
+            status=strip_html(r["~ipo_status1"]),
+            open_date=parse_day_month(r["Open"], today),
+            close_date=parse_day_month(r["Close"], today),
+            price=to_float(r["Price (₹)"]),
+            lot=int(lot) if lot is not None else None,
+            gmp=gmp,
+            gmp_pct=gmp_pct,
+        ))
+    return ipos
+
+
+def merge_subscription(ipos: list[Ipo], sub_rows: list[dict]) -> list[Ipo]:
+    by_name = {normalise_name(_company_name(r.get("Company", ""))): r for r in sub_rows}
+    for ipo in ipos:
+        r = by_name.get(normalise_name(ipo.name))
+        if r is None:
+            continue
+        ipo.qib = to_float(r.get("QIB (x)"))
+        ipo.nii = to_float(r.get("NII (x)"))
+        ipo.retail = to_float(r.get("Retail (x)"))
+        ipo.total = to_float(r.get("Total (x)"))
+    return ipos
+
+
+def join_listed(sub_rows: list[dict], listing_rows: list[dict]) -> list[ListedIpo]:
+    gains = {r["~id"]: to_float(r.get("Listing Day Gain (%)")) for r in listing_rows}
+    out = []
+    for r in sub_rows:
+        gain = gains.get(r["~id"])
+        qib, total = to_float(r.get("QIB (x)")), to_float(r.get("Total (x)"))
+        if gain is None or qib is None or total is None:
+            continue
+        out.append(ListedIpo(
+            id=int(r["~id"]),
+            name=_company_name(r.get("Company", "")),
+            close_date=date.fromisoformat(r["~Issue_Close_Date"][:10]),
+            qib=qib,
+            total=total,
+            retail=to_float(r.get("Retail (x)")),
+            gain=gain,
+        ))
+    return out

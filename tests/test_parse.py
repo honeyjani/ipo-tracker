@@ -37,3 +37,31 @@ def test_parse_day_month_same_year():
 def test_parse_day_month_crosses_year():
     assert parse_day_month("2-Jan", date(2026, 12, 30)) == date(2027, 1, 2)
     assert parse_day_month("29-Dec", date(2027, 1, 3)) == date(2026, 12, 29)
+
+
+import json
+from pathlib import Path
+from ipotracker.parse import parse_live_rows, merge_subscription, join_listed
+
+F = Path(__file__).parent / "fixtures"
+
+
+def load(n):
+    return json.loads((F / n).read_text())["reportTableData"]
+
+
+def test_parse_live_rows_fixture():
+    ipos = parse_live_rows(load("gmp_live_2026-12-10.json"), date(2026, 12, 10))
+    lal = next(i for i in ipos if i.name == "Lalbaba Engineering")
+    assert (lal.category, lal.status, lal.price, lal.lot) == ("IPO", "O", 422.0, 35)
+    assert lal.close_date == date(2026, 12, 14) and lal.gmp == 72.0
+
+
+def test_merge_subscription_fixture():
+    ipos = merge_subscription(parse_live_rows(load("gmp_live_2026-12-10.json"), date(2026, 12, 10)), load("r21_2026.json"))
+    lal = next(i for i in ipos if i.name == "Lalbaba Engineering")
+    assert lal.qib == 0 and lal.total is not None
+
+
+def test_join_listed_reproduces_backtest_count():
+    assert len(join_listed(load("r21_2026.json"), load("r236_2026.json"))) == 114
