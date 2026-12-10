@@ -101,3 +101,8 @@ def test_morning_provisional_red_says_check_after_3pm():
 def test_late_afternoon_provisional_has_no_recheck_advice():
     v = verdict_for(mk(qib=1.0, total=1.5), datetime(2026, 12, 10, 15, 30))
     assert "after 3 pm" not in v.reason
+
+
+def test_yellow_with_moderate_qib_says_moderate():
+    v = verdict_for(mk(qib=14.6, total=47.5), datetime(2026, 12, 10, 15, 30))
+    assert v.label == "yellow" and "moderate support" in v.reason and "aren't strongly" not in v.reason

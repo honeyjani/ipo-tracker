@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ipotracker import fetch
+from ipotracker.clock import now_ist
 from ipotracker.history import summarise, update_history
 from ipotracker.parse import join_listed, merge_subscription, parse_live_rows
 from ipotracker.report import render
@@ -26,7 +27,7 @@ def _try(errors: list[str], source: str, fn, *args):
 def main(argv: list[str] | None = None, now: datetime | None = None, out: Path = HERE / "ipo_report.html",
          history_path: Path = HERE / "data/history.csv") -> Path:
     argv = sys.argv[1:] if argv is None else argv
-    now = now or datetime.now()
+    now = now or now_ist()
     today = now.date()
     errors: list[str] = []
 

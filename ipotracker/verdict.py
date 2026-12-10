@@ -33,6 +33,8 @@ def _reason(label: str, qib: float, total: float, stats: dict[str, Stats] | None
         text = numbers + " Strong backing from the experts."
     elif label == "red":
         text = numbers + " Too little demand, especially from big institutions."
+    elif qib >= 5:
+        text = numbers + " Good overall demand with moderate support from big institutions, so not a clear green."
     else:
         text = numbers + " Some demand, but big institutions aren't strongly behind it."
     s = (stats or {}).get(label)

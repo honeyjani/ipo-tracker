@@ -16,22 +16,27 @@ BADGES = {
 LIGHT_ICON = {"green": "🟢", "yellow": "🟡", "red": "🔴"}
 
 CSS = """
-body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f6f7f9;color:#1d232b;line-height:1.45}
-main{max-width:960px;margin:0 auto;padding:24px 20px 60px}
-h1{font-size:26px;margin:0 0 4px} h2{font-size:19px;margin:32px 0 10px;border-bottom:2px solid #e2e5ea;padding-bottom:6px}
+*{box-sizing:border-box}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#f3f4f7;color:#1d232b;line-height:1.5;font-size:16px;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:5;background:#14213d;color:#fff;padding:12px 16px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+header h1{font-size:20px;margin:0}header .sub{color:#c9d3e6;font-size:13px;margin:2px 0 0}
+main{max-width:640px;margin:0 auto;padding:12px 12px 48px}
+h2{font-size:17px;margin:26px 4px 8px;color:#14213d;text-transform:uppercase;letter-spacing:.04em}
 .sub{color:#5b6573;font-size:14px}
-.banner{background:#fde8e8;border:1px solid #f5b5b5;color:#8a1c1c;padding:10px 14px;border-radius:8px;margin:12px 0;font-weight:600}
-.card{background:#fff;border:1px solid #e2e5ea;border-left:6px solid #c9ced6;border-radius:10px;padding:14px 16px;margin:10px 0}
-.card.green{border-left-color:#1f9d55}.card.yellow{border-left-color:#d4a106}.card.red{border-left-color:#d64545}
-.top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}
-.name{font-weight:700;font-size:17px}.badge{font-weight:700}.when{color:#5b6573;font-size:13px}
-.reason{margin:6px 0}.facts{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:#39424e}
-.hint{color:#5b6573}.empty{color:#5b6573;font-style:italic}
-table{border-collapse:collapse;width:100%;background:#fff;font-size:14px}
-th,td{border-bottom:1px solid #e2e5ea;padding:6px 8px;text-align:left} th{background:#eef0f3}
-.stats p{margin:4px 0;font-size:15px}
-.explain dt{font-weight:700;margin-top:10px}.explain dd{margin:2px 0 0 0}
-ul.tips li{margin:4px 0}
+.banner{background:#fde8e8;border:1px solid #f5b5b5;color:#8a1c1c;padding:12px 14px;border-radius:12px;margin:12px 0;font-weight:600}
+.card{background:#fff;border-radius:14px;padding:14px 16px;margin:10px 0;box-shadow:0 1px 3px rgba(20,33,61,.08);border-left:6px solid #c9ced6}
+.card.green{border-left-color:#1f9d55;background:#f3fbf6}.card.yellow{border-left-color:#d4a106;background:#fffbea}.card.red{border-left-color:#d64545;background:#fff5f5}
+.top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+.name{font-weight:700;font-size:18px}.badge{font-weight:700;font-size:15px;white-space:nowrap}.when{display:block;color:#5b6573;font-size:12px;text-align:right}
+.reason{margin:8px 0;font-size:15px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:14px;color:#39424e}
+.facts span:last-child{grid-column:1/-1}
+.hint{color:#5b6573;font-size:12px}.empty{color:#5b6573;font-style:italic;margin:4px}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:14px;border-radius:12px;overflow:hidden}
+th,td{border-bottom:1px solid #eceef2;padding:8px 6px;text-align:left} th{background:#eef0f4;font-size:12px;text-transform:uppercase}
+.stats{background:#fff;border-radius:12px;padding:10px 14px}.stats p{margin:4px 0;font-size:15px}
+.explain{background:#fff;border-radius:12px;padding:6px 14px 12px}.explain dt{font-weight:700;margin-top:10px}.explain dd{margin:2px 0 0 0;font-size:15px}
+ul.tips{background:#fff;border-radius:12px;padding:10px 14px 10px 32px}ul.tips li{margin:6px 0}
 """
 
 
@@ -160,9 +165,10 @@ def render(items: list[tuple[Ipo, Verdict]] | None, history: list[ListedIpo], st
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>IPO Tracker</title><style>{CSS}</style></head>
-<body><main>
-<h1>IPO Tracker</h1>
-<p class="sub">data as of {now.day} {now:%b}, {now:%H:%M} · This is not financial advice.</p>
+<body><header>
+<h1>📊 IPO Tracker</h1>
+<p class="sub">data as of {now.day} {now:%b}, {now:%H:%M} IST · This is not financial advice.</p>
+</header><main>
 {banners}
 {live}
 {_track_record(history, stats)}
