@@ -27,20 +27,23 @@ def _x(v: float) -> str:
     return f"{cut:.{digits}f}".rstrip("0").rstrip(".") + "x"
 
 
-def _reason(label: str, qib: float, total: float, stats: dict[str, Stats] | None) -> str:
-    numbers = f"Big institutions bid {_x(qib)} their share, total {_x(total)}."
+def _why(label: str, qib: float, stats: dict[str, Stats] | None) -> str:
     if label == "green":
-        text = numbers + " Strong backing from the experts."
+        text = "Strong backing from the experts."
     elif label == "red":
-        text = numbers + " Too little demand, especially from big institutions."
+        text = "Too little demand, especially from big institutions."
     elif qib >= 5:
-        text = numbers + " Good overall demand with moderate support from big institutions, so not a clear green."
+        text = "Good overall demand with moderate support from big institutions, so not a clear green."
     else:
-        text = numbers + " Some demand, but big institutions aren't strongly behind it."
+        text = "Some demand, but big institutions aren't strongly behind it."
     s = (stats or {}).get(label)
     if s and s.n:
         text += f" This year {s.profit} of {s.n} such IPOs listed in profit."
     return text
+
+
+def _reason(label: str, qib: float, total: float, stats: dict[str, Stats] | None) -> str:
+    return f"Big institutions bid {_x(qib)} their share, total {_x(total)}. " + _why(label, qib, stats)
 
 
 def verdict_for(ipo: Ipo, now: datetime, stats: dict[str, Stats] | None = None) -> Verdict:
@@ -54,14 +57,16 @@ def verdict_for(ipo: Ipo, now: datetime, stats: dict[str, Stats] | None = None) 
         return Verdict("wait", False, "Subscription numbers not found")
     label = rule(ipo.qib, ipo.total)
     reason = _reason(label, ipo.qib, ipo.total, stats)
+    why = _why(label, ipo.qib, stats)
     closed = ipo.status == "C" or ipo.close_date < today or now.time() >= CLOSE_TIME
     if closed:
-        return Verdict(label, True, reason)
+        return Verdict(label, True, reason, why=why)
     if label == "green" and now.time() < EARLY_CUTOFF:
         label = "leaning_green"
     if now.time() < RECHECK_AFTER:
-        reason += " Big institutions usually bid late on the last day, so check again after 3 pm."
-    return Verdict(label, False, reason, as_of=now.strftime("%H:%M"))
+        late = " Big institutions usually bid late on the last day, so check again after 3 pm."
+        reason, why = reason + late, why + late
+    return Verdict(label, False, reason, as_of=now.strftime("%H:%M"), why=why)
 
 
 def allotment_text(retail: float | None) -> str:

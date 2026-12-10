@@ -59,7 +59,7 @@ def test_verdict_alert_only_on_change():
     again, state = plan_alerts([closing(label="yellow")], datetime(2026, 12, 10, 15, 10), state, [])
     assert again == []
     changed, _ = plan_alerts([closing(label="green")], datetime(2026, 12, 10, 15, 30), state, [])
-    assert len(changed) == 1 and changed[0].startswith("Update") and "APPLY" in changed[0]
+    assert len(changed) == 1 and "Update: now" in changed[0].split("\n")[0] and "APPLY" in changed[0]
 
 
 def test_no_verdict_alert_after_close():
@@ -126,3 +126,12 @@ def test_each_alert_carries_state_after_it():
                           {"morning": "2026-12-10"}, [])
     assert msgs[0].state["sent"]["2026-12-10"] == {"Mehta Hitech": "green"}
     assert msgs[1].state["sent"]["2026-12-10"] == {"Mehta Hitech": "green", "Other": "red"}
+
+
+def test_verdict_alert_is_one_fact_per_line():
+    msgs, _ = plan_alerts([closing()], datetime(2026, 12, 10, 15, 10), {"morning": "2026-12-10"}, [])
+    lines = msgs[0].split("\n")
+    assert any(l.startswith("💰 1 lot: ₹14,400") for l in lines)
+    assert any(l.startswith("🎟 Allotment chance: about 1 in 23") for l in lines)
+    assert any(l.startswith("Why:") for l in lines)
+    assert max(len(l) for l in lines) < 120

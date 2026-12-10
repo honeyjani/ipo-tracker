@@ -21,15 +21,14 @@ HEADINGS = {
     "red": "🔴 <b>SKIP: {}</b>",
 }
 ACTIONS = {
-    "green": "Last day today. <b>Apply by 4 pm</b> · 1 lot · cut-off price · approve the UPI request straight away.",
-    "leaning_green": "Last day today. Looking good so far. Check the next update, then <b>Apply by 4 pm</b> · 1 lot · "
-                     "cut-off price · approve the UPI request.",
-    "yellow": "Last day today. Apply only if you're happy with a modest, less certain gain. If you do: by 4 pm · "
-              "1 lot · cut-off price · approve the UPI request.",
-    "red": "Last day today. Don't apply.",
+    "green": "⏰ Last day today. <b>Apply by 4 pm</b>.",
+    "leaning_green": "⏰ Last day today. Looking good so far. Wait for the next update, then <b>Apply by 4 pm</b>.",
+    "yellow": "⏰ Last day today. Apply only if you're happy with a modest, less certain gain.",
+    "red": "⏰ Last day today. <b>Don't apply.</b>",
 }
-LATE_GREEN = ("Last day today and it's past 4 pm. <b>Apply right now</b> if your app still allows it "
-              "(bidding closes around 5 pm) · 1 lot · cut-off price · approve the UPI request immediately.")
+LATE_GREEN = "⏰ Past 4 pm. <b>Apply right now</b> if your app still allows it (bidding closes around 5 pm)."
+HOW = "✅ How: 1 lot · cut-off price · approve the UPI request straight away"
+DIVIDER = "────────────"
 
 
 class Alert(str):
@@ -53,37 +52,40 @@ def _morning(items, now) -> str | None:
     opening = [i for i, _ in live if i.open_date == today and i.close_date != today]
     if not closing and not opening:
         return None
-    parts = [f"☀️ <b>IPO plan for today ({today.day} {today:%b})</b>"]
+    parts = [f"☀️ <b>IPO plan for today · {today.day} {today:%b}</b>", DIVIDER]
     if closing:
-        parts.append("🔔 <b>Last day today</b>. Verdict around 3 pm:\n" + "\n".join(f"• {escape(i.name)}" for i in closing))
+        parts += ["", "🔔 <b>Last day today</b>", "<i>Verdict around 3 pm</i>"] + [f"  • {escape(i.name)}" for i in closing]
     if opening:
-        parts.append("🆕 <b>Opening today</b>. Decide on its last day:\n" + "\n".join(
-            f"• {escape(i.name)}" + (f" (closes {i.close_date.day} {i.close_date:%b})" if i.close_date else "")
-            for i in opening))
-    return "\n\n".join(parts) + FOOTER
+        parts += ["", "🆕 <b>Opening today</b>", "<i>Decide on the last day</i>"] + [
+            f"  • {escape(i.name)}" + (f": last day {i.close_date.day} {i.close_date:%b}" if i.close_date else "")
+            for i in opening]
+    return "\n".join(parts) + FOOTER
 
 
 def _verdict_message(ipo: Ipo, v: Verdict, update: bool, now: datetime) -> str:
     action = LATE_GREEN if v.label == "green" and now.time() >= APPLY_BY else ACTIONS[v.label]
-    lines = [("Update: now " if update else "") + HEADINGS[v.label].format(escape(ipo.name)), action, ""]
-    numbers = []
-    if ipo.qib is not None and ipo.total is not None:
-        numbers.append(f"QIB {_x(ipo.qib)} · Total {_x(ipo.total)}")
+    lines = [("🔄 Update: now " if update else "") + HEADINGS[v.label].format(escape(ipo.name)), DIVIDER, action, ""]
+    if ipo.qib is not None:
+        lines.append(f"🏦 Big institutions (QIB): <b>{_x(ipo.qib)}</b>")
+    if ipo.total is not None:
+        lines.append(f"👥 Total demand: <b>{_x(ipo.total)}</b>")
     if ipo.gmp_pct is not None:
-        numbers.append(f"GMP {ipo.gmp_pct:+.1f}%")
-    if numbers:
-        lines.append(" · ".join(numbers))
-    lines.append(f"1 lot {rupees(lot_cost(ipo.price, ipo.lot))} · allotment chance {allotment_text(ipo.retail)}")
-    lines.append(escape(v.reason))
+        lines.append(f"💹 GMP (hint): {ipo.gmp_pct:+.1f}%")
+    lines += ["", f"💰 1 lot: {rupees(lot_cost(ipo.price, ipo.lot))}",
+              f"🎟 Allotment chance: {allotment_text(ipo.retail)}"]
+    if v.label in ("green", "leaning_green", "yellow"):
+        lines += ["", HOW]
+    lines += ["", f"Why: {escape(v.why or v.reason)}"]
     if not v.final and v.as_of:
-        lines.append(f"<i>Provisional, as of {v.as_of} IST.</i>")
+        lines.append(f"<i>Provisional, as of {v.as_of} IST</i>")
     return "\n".join(lines) + FOOTER
 
 
 def _missing_message(ipo: Ipo, v: Verdict) -> str:
-    return (f"⚠️ <b>No verdict yet: {escape(ipo.name)}</b>\nLast day today, but the numbers aren't available "
-            f"({escape(v.reason)}). Check the dashboard or Groww yourself and decide before 4 pm. "
-            "I'll send an update if the numbers arrive." + FOOTER)
+    return "\n".join([f"⚠️ <b>No verdict yet: {escape(ipo.name)}</b>", DIVIDER,
+                      "Last day today, but the numbers aren't available.",
+                      "", "👉 Check the dashboard or Groww yourself and decide before 4 pm.",
+                      "I'll send an update if the numbers arrive."]) + FOOTER
 
 
 def plan_alerts(items: list[tuple[Ipo, Verdict]] | None, now: datetime, state: dict,
@@ -101,8 +103,9 @@ def plan_alerts(items: list[tuple[Ipo, Verdict]] | None, now: datetime, state: d
     new_errors = [e for e in errors if e not in errors_sent]
     if new_errors:
         errors_sent.extend(new_errors)
-        alerts.append(Alert("⚠️ <b>IPO data problem</b>\n" + "\n".join(f"• {escape(e)}" for e in new_errors)
-                            + "\nThe dashboard may be missing verdicts. I'll try again at the next check.", state))
+        alerts.append(Alert("\n".join(["⚠️ <b>IPO data problem</b>", DIVIDER] + [f"  • {escape(e)}" for e in new_errors]
+                                      + ["", "The dashboard may be missing verdicts. I'll try again at the next check."]),
+                            state))
 
     if items is not None and now.time() >= MORNING_FROM and state.get("morning") != today:
         state["morning"] = today

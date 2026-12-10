@@ -106,3 +106,8 @@ def test_late_afternoon_provisional_has_no_recheck_advice():
 def test_yellow_with_moderate_qib_says_moderate():
     v = verdict_for(mk(qib=14.6, total=47.5), datetime(2026, 12, 10, 15, 30))
     assert v.label == "yellow" and "moderate support" in v.reason and "aren't strongly" not in v.reason
+
+
+def test_why_has_explanation_without_numbers():
+    v = verdict_for(mk(qib=64.0, total=120.0), datetime(2026, 12, 10, 15), {"green": Stats(55, 50, 30.9, -9.0)})
+    assert v.why.startswith("Strong backing") and "64x" not in v.why and "50 of 55" in v.why

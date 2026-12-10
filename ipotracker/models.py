@@ -36,6 +36,7 @@ class Verdict:
     final: bool
     reason: str
     as_of: str | None = None
+    why: str = ""  # the explanation without the numbers, for compact layouts
 
 
 @dataclass

@@ -23,7 +23,7 @@ def test_render_sections_and_disclaimer():
     html = render(_items(), hist, stats, NOW, [])
     for text in ["Last day today", "Open", "provisional, as of 15:05", "₹14,770", "about 1 in 28",
                  "This is not financial advice.", "SME IPOs (not analysed)", "Gamma", "Beta",
-                 "50 of 55 listed in profit", "Old Co", "How to read this", "data as of 10 Dec, 15:05",
+                 "50/55", "in profit", "Old Co", "How to read this", "data as of 10 Dec, 15:05",
                  "GMP ₹72 (+17.1%)"]:
         assert text in html, text
     assert "Delta" not in html
@@ -50,3 +50,20 @@ def test_rupees_indian_grouping():
     assert rupees(14770.0) == "₹14,770"
     assert rupees(1234567.0) == "₹12,34,567"
     assert rupees(None) == "—"
+
+
+def test_waiting_ipos_are_compact_rows():
+    html = render(_items(), [], {}, NOW, [])
+    beta = html[html.index("Beta"):html.index("Beta") + 400]
+    assert "Last day 14 Dec" in beta and "Allotment" not in beta
+
+
+def test_decision_card_shows_number_chips():
+    html = render(_items(), [], {}, NOW, [])
+    for text in ["Big institutions", "30x", "Total", "15x", "+17.1%"]:
+        assert text in html, text
+
+
+def test_long_sections_are_collapsible():
+    html = render(_items(), [ListedIpo(1, "Old Co", date(2026, 12, 4), 30.0, 15.0, 12.0, 25.0)], {}, NOW, [])
+    assert html.count("<details") >= 3
