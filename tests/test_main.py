@@ -118,3 +118,36 @@ def test_main_telegram_failure_still_writes_page(tmp_path, monkeypatch):
     monkeypatch.setattr(tg, "send", boom)
     out = _run(tmp_path, ["--no-open", "--notify"], {"TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_ID": "c"})
     assert out.exists()
+
+
+def _env():
+    return {"TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_ID": "c"}
+
+
+def test_partial_send_failure_keeps_sent_alerts_recorded(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    sent = []
+    def flaky(token, chat, text, url):
+        if sent:
+            raise tg.TelegramError("sendMessage: flood")
+        sent.append(text)
+        return 1
+    monkeypatch.setattr(tg, "send", flaky)
+    _run(tmp_path, ["--no-open", "--notify"], _env())
+    state = __import__("json").loads((tmp_path / "alerts.json").read_text())
+    assert len(state["sent"]["2026-12-10"]) == 1  # first alert recorded, the failed one will retry
+
+
+def test_pin_failure_does_not_roll_back_alerts(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    texts = []
+    def send(token, chat, text, url):
+        if "IPO dashboard" in text:
+            raise tg.TelegramError("sendMessage: pin step failed")
+        texts.append(text)
+        return 1
+    monkeypatch.setattr(tg, "send", send)
+    _run(tmp_path, ["--no-open", "--notify"], _env())
+    first = len(texts)
+    _run(tmp_path, ["--no-open", "--notify"], _env())
+    assert first >= 1 and len(texts) == first  # no repeats on the next run

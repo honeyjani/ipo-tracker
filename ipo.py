@@ -40,18 +40,25 @@ def _notify(items, now: datetime, errors: list[str], alerts_path: Path, env) -> 
         return
     url = env.get("DASHBOARD_URL") or DEFAULT_DASHBOARD
     old = load_state(alerts_path)
-    messages, state = plan_alerts(items, now, old, errors)
+    alerts, final = plan_alerts(items, now, old, errors)
+    state, sent = old, 0
+    for alert in alerts:
+        try:
+            tg.send(token, chat_id, alert, url)
+        except tg.TelegramError as e:
+            print(f"  Telegram problem: {e} (unsent alerts will be retried next run)")
+            break
+        state, sent = alert.state, sent + 1
+    else:
+        state = final
     try:
-        for text in messages:
-            tg.send(token, chat_id, text, url)
         state = tg.update_pinned(token, chat_id, state,
                                  f"📊 <b>IPO dashboard</b>\nUpdated {now.day} {now:%b}, {now:%H:%M} IST. Tap below to open.",
                                  url)
     except tg.TelegramError as e:
-        print(f"  Telegram problem: {e}")
-        state = {**old, "pinned_id": state.get("pinned_id", old.get("pinned_id"))}  # retry unsent alerts next run
+        print(f"  Telegram problem with the pinned message: {e}")
     save_state(alerts_path, state)
-    print(f"Telegram: {len(messages)} alert(s) planned.")
+    print(f"Telegram: sent {sent} of {len(alerts)} alert(s).")
 
 
 def main(argv: list[str] | None = None, now: datetime | None = None, out: Path = HERE / "ipo_report.html",

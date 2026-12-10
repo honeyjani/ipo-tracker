@@ -41,8 +41,11 @@ def update_pinned(token: str, chat_id: str, state: dict, text: str, url: str) ->
             edit(token, chat_id, state["pinned_id"], text, url)
             return state
         except TelegramError as e:
-            if "not modified" in str(e):
+            err = str(e).lower()
+            if "not modified" in err:
                 return state
+            if not any(k in err for k in ("not found", "can't be edited", "message_id_invalid")):
+                raise
     state["pinned_id"] = send(token, chat_id, text, url)
     pin(token, chat_id, state["pinned_id"])
     return state

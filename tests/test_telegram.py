@@ -68,7 +68,7 @@ def test_pin_recreated_when_edit_fails(monkeypatch):
         {"ok": False, "description": "Bad Request: message to edit not found"},
         {"ok": True, "result": {"message_id": 8}}, {"ok": True, "result": True}], calls))
     state = update_pinned(TOKEN, "99", {"pinned_id": 5}, "📊 updated", URL)
-    assert state["pinned_id"] == 8 and len(calls) == 3
+    assert state["pinned_id"] == 8 and len(calls) == 3 and calls[1][1]["text"] == "📊 updated"
 
 
 def test_pin_not_modified_is_fine(monkeypatch):
@@ -76,3 +76,11 @@ def test_pin_not_modified_is_fine(monkeypatch):
     monkeypatch.setattr(requests, "post", fake_post(
         [{"ok": False, "description": "Bad Request: message is not modified"}], calls))
     assert update_pinned(TOKEN, "99", {"pinned_id": 5}, "same", URL)["pinned_id"] == 5 and len(calls) == 1
+
+
+def test_pin_not_recreated_on_other_errors(monkeypatch):
+    calls = []
+    monkeypatch.setattr(requests, "post", fake_post([requests.ConnectionError("blip")], calls))
+    with pytest.raises(TelegramError):
+        update_pinned(TOKEN, "99", {"pinned_id": 5}, "x", URL)
+    assert len(calls) == 1

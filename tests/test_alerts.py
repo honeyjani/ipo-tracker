@@ -35,8 +35,8 @@ def test_no_morning_brief_when_nothing_happens():
 
 
 def test_no_morning_brief_in_afternoon():
-    msgs, _ = plan_alerts([closing(label="wait")], datetime(2026, 12, 10, 14, 50), {}, [])
-    assert msgs == []
+    msgs, _ = plan_alerts([closing(label="red"), opening()], datetime(2026, 12, 10, 14, 50), {}, [])
+    assert not any("IPO plan for today" in m for m in msgs)
 
 
 def test_no_verdict_alert_before_afternoon():
@@ -67,13 +67,13 @@ def test_no_verdict_alert_after_close():
     assert msgs == []
 
 
-def test_wait_and_sme_never_alerted():
-    items = [closing(label="wait"), closing(name="Small", label="none", category="SME")]
+def test_sme_and_not_last_day_never_alerted():
+    items = [opening(), closing(name="Small", label="none", category="SME")]
     msgs, _ = plan_alerts(items, datetime(2026, 12, 10, 15, 10), {"morning": "2026-12-10"}, [])
     assert msgs == []
 
 
-def test_data_problem_alert_once_per_day():
+def test_same_data_problem_alert_once_per_day():
     msgs, state = plan_alerts(None, datetime(2026, 12, 10, 15, 10), {"morning": "2026-12-10"}, ["Live IPO list: timeout"])
     assert len(msgs) == 1 and "Live IPO list: timeout" in msgs[0]
     again, _ = plan_alerts(None, datetime(2026, 12, 10, 15, 30), state, ["Live IPO list: timeout"])
@@ -98,3 +98,31 @@ def test_state_round_trip_and_corrupt_file(tmp_path):
     assert load_state(p) == {"morning": "2026-12-10"}
     p.write_text("{not json")
     assert load_state(p) == {}
+
+
+def test_missing_verdict_alerted_once_on_last_day():
+    item = closing(label="wait")
+    msgs, state = plan_alerts([item], datetime(2026, 12, 10, 15, 10), {"morning": "2026-12-10"}, [])
+    assert len(msgs) == 1 and "No verdict" in msgs[0] and "Mehta Hitech" in msgs[0]
+    again, state = plan_alerts([item], datetime(2026, 12, 10, 15, 30), state, [])
+    assert again == []
+    later, _ = plan_alerts([closing(label="green")], datetime(2026, 12, 10, 15, 50), state, [])
+    assert len(later) == 1 and "APPLY" in later[0]
+
+
+def test_each_distinct_data_problem_alerted():
+    _, state = plan_alerts([], datetime(2026, 12, 10, 9, 35), {}, ["Listing results: timeout"])
+    msgs, _ = plan_alerts([], datetime(2026, 12, 10, 15, 10), state, ["Subscription numbers: timeout"])
+    assert len(msgs) == 1 and "Subscription numbers: timeout" in msgs[0]
+
+
+def test_green_after_4pm_says_apply_now():
+    msgs, _ = plan_alerts([closing()], datetime(2026, 12, 10, 16, 10), {"morning": "2026-12-10"}, [])
+    assert "Apply by 4 pm" not in msgs[0] and "right now" in msgs[0]
+
+
+def test_each_alert_carries_state_after_it():
+    msgs, _ = plan_alerts([closing(), closing(name="Other", label="red")], datetime(2026, 12, 10, 15, 10),
+                          {"morning": "2026-12-10"}, [])
+    assert msgs[0].state["sent"]["2026-12-10"] == {"Mehta Hitech": "green"}
+    assert msgs[1].state["sent"]["2026-12-10"] == {"Mehta Hitech": "green", "Other": "red"}

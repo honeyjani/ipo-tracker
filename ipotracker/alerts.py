@@ -1,4 +1,5 @@
 """Decide which Telegram alerts to send this run. Pure logic: state in, messages and new state out."""
+import copy
 import json
 from datetime import datetime, time
 from html import escape
@@ -10,6 +11,7 @@ from .verdict import CLOSE_TIME, _x, allotment_text, lot_cost
 
 MORNING_FROM = time(9, 0)
 VERDICT_FROM = time(14, 45)
+APPLY_BY = time(16, 0)
 FOOTER = "\n\n<i>Not financial advice.</i>"
 
 HEADINGS = {
@@ -26,6 +28,18 @@ ACTIONS = {
               "1 lot · cut-off price · approve the UPI request.",
     "red": "Last day today. Don't apply.",
 }
+LATE_GREEN = ("Last day today and it's past 4 pm. <b>Apply right now</b> if your app still allows it "
+              "(bidding closes around 5 pm) · 1 lot · cut-off price · approve the UPI request immediately.")
+
+
+class Alert(str):
+    """A message's text, plus the alert state to save once that message has been sent."""
+    state: dict
+
+    def __new__(cls, text: str, state: dict):
+        obj = super().__new__(cls, text)
+        obj.state = copy.deepcopy(state)
+        return obj
 
 
 def _mainboard_live(items):
@@ -49,8 +63,9 @@ def _morning(items, now) -> str | None:
     return "\n\n".join(parts) + FOOTER
 
 
-def _verdict_message(ipo: Ipo, v: Verdict, update: bool) -> str:
-    lines = [("Update: now " if update else "") + HEADINGS[v.label].format(escape(ipo.name)), ACTIONS[v.label], ""]
+def _verdict_message(ipo: Ipo, v: Verdict, update: bool, now: datetime) -> str:
+    action = LATE_GREEN if v.label == "green" and now.time() >= APPLY_BY else ACTIONS[v.label]
+    lines = [("Update: now " if update else "") + HEADINGS[v.label].format(escape(ipo.name)), action, ""]
     numbers = []
     if ipo.qib is not None and ipo.total is not None:
         numbers.append(f"QIB {_x(ipo.qib)} · Total {_x(ipo.total)}")
@@ -65,37 +80,55 @@ def _verdict_message(ipo: Ipo, v: Verdict, update: bool) -> str:
     return "\n".join(lines) + FOOTER
 
 
-def plan_alerts(items: list[tuple[Ipo, Verdict]] | None, now: datetime, state: dict,
-                errors: list[str]) -> tuple[list[str], dict]:
-    state = dict(state)
-    today = now.date().isoformat()
-    sent_today = dict(state.get("sent", {}).get(today, {}))
-    messages = []
+def _missing_message(ipo: Ipo, v: Verdict) -> str:
+    return (f"⚠️ <b>No verdict yet: {escape(ipo.name)}</b>\nLast day today, but the numbers aren't available "
+            f"({escape(v.reason)}). Check the dashboard or Groww yourself and decide before 4 pm. "
+            "I'll send an update if the numbers arrive." + FOOTER)
 
-    if errors and state.get("error_day") != today:
-        messages.append("⚠️ <b>IPO data problem</b>\n" + "\n".join(f"• {escape(e)}" for e in errors)
-                        + "\nThe dashboard may be missing verdicts today. I'll try again at the next check.")
-        state["error_day"] = today
+
+def plan_alerts(items: list[tuple[Ipo, Verdict]] | None, now: datetime, state: dict,
+                errors: list[str]) -> tuple[list[Alert], dict]:
+    """Return the alerts to send (each carrying the state to save once it's sent) and the final state."""
+    today = now.date().isoformat()
+    state = copy.deepcopy(state)
+    state["sent"] = {today: dict(state.get("sent", {}).get(today, {}))}
+    sent_today = state["sent"][today]
+    if state.get("error_day") != today:
+        state["error_day"], state["errors_sent"] = today, []
+    errors_sent = state.setdefault("errors_sent", [])
+    alerts: list[Alert] = []
+
+    new_errors = [e for e in errors if e not in errors_sent]
+    if new_errors:
+        errors_sent.extend(new_errors)
+        alerts.append(Alert("⚠️ <b>IPO data problem</b>\n" + "\n".join(f"• {escape(e)}" for e in new_errors)
+                            + "\nThe dashboard may be missing verdicts. I'll try again at the next check.", state))
 
     if items is not None and now.time() >= MORNING_FROM and state.get("morning") != today:
         state["morning"] = today
         if now.time() < VERDICT_FROM:
             brief = _morning(items, now)
             if brief:
-                messages.append(brief)
+                alerts.append(Alert(brief, state))
 
     if items is not None and VERDICT_FROM <= now.time() < CLOSE_TIME:
         for ipo, v in _mainboard_live(items):
-            if ipo.close_date != now.date() or v.label not in HEADINGS:
+            if ipo.close_date != now.date():
                 continue
             previous = sent_today.get(ipo.name)
-            if previous == v.label:
+            if v.label in HEADINGS:
+                if previous == v.label:
+                    continue
+                text = _verdict_message(ipo, v, update=previous not in (None, "missing"), now=now)
+                sent_today[ipo.name] = v.label
+            elif v.label == "wait" and previous is None:
+                text = _missing_message(ipo, v)
+                sent_today[ipo.name] = "missing"
+            else:
                 continue
-            messages.append(_verdict_message(ipo, v, update=previous is not None))
-            sent_today[ipo.name] = v.label
+            alerts.append(Alert(text, state))
 
-    state["sent"] = {today: sent_today}
-    return messages, state
+    return alerts, state
 
 
 def load_state(path: Path) -> dict:
