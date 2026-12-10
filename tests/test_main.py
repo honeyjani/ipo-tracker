@@ -69,3 +69,52 @@ def test_main_unparseable_close_date_shows_banner(tmp_path, monkeypatch):
     _patch(monkeypatch, live=lambda today: rows)
     html = ipo.main(["--no-open"], now=NOW, out=tmp_path / "r.html", history_path=tmp_path / "h.csv").read_text()
     assert "Live IPO list: unexpected date format" in html
+
+
+from ipotracker import telegram as tg
+
+
+def _run(tmp_path, argv, env, now=NOW):
+    return ipo.main(argv, now=now, out=tmp_path / "r.html", history_path=tmp_path / "h.csv",
+                    alerts_path=tmp_path / "alerts.json", env=env)
+
+
+def test_main_site_writes_index(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    _run(tmp_path, ["--no-open", "--site", str(tmp_path / "site")], {})
+    assert "Mehta Hitech" in (tmp_path / "site" / "index.html").read_text()
+
+
+def test_main_notify_sends_and_saves_state(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    sent = []
+    monkeypatch.setattr(tg, "send", lambda token, chat, text, url: sent.append((token, chat, text, url)) or len(sent))
+    monkeypatch.setattr(tg, "pin", lambda token, chat, mid: None)
+    env = {"TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_ID": "c", "DASHBOARD_URL": "https://example.test/"}
+    _run(tmp_path, ["--no-open", "--notify"], env)
+    texts = [s[2] for s in sent]
+    assert any("Mehta Hitech" in t for t in texts)  # last-day verdict at 15:00
+    assert any("IPO dashboard" in t for t in texts)  # pinned message created
+    assert all(s[3] == "https://example.test/" for s in sent)
+    state = __import__("json").loads((tmp_path / "alerts.json").read_text())
+    assert state["pinned_id"] and "Mehta Hitech" in state["sent"]["2026-12-10"]
+    sent.clear()
+    monkeypatch.setattr(tg, "edit", lambda token, chat, mid, text, url: None)
+    _run(tmp_path, ["--no-open", "--notify"], env)
+    assert sent == []  # second run: no duplicate alerts, pinned message edited not re-sent
+
+
+def test_main_notify_without_secrets_skips(tmp_path, monkeypatch, capsys):
+    _patch(monkeypatch)
+    monkeypatch.setattr(tg, "send", lambda *a: (_ for _ in ()).throw(AssertionError("must not send")))
+    _run(tmp_path, ["--no-open", "--notify"], {})
+    assert "Telegram not configured" in capsys.readouterr().out
+
+
+def test_main_telegram_failure_still_writes_page(tmp_path, monkeypatch):
+    _patch(monkeypatch)
+    def boom(*a):
+        raise tg.TelegramError("sendMessage: chat not found")
+    monkeypatch.setattr(tg, "send", boom)
+    out = _run(tmp_path, ["--no-open", "--notify"], {"TELEGRAM_BOT_TOKEN": "t", "TELEGRAM_CHAT_ID": "c"})
+    assert out.exists()

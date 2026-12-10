@@ -1,0 +1,53 @@
+name: IPO check
+
+on:
+  schedule:
+    # Mon-Fri, times in UTC (IST = UTC+5:30): 09:30, 12:30, 14:50, 15:10, 15:30, 15:50 IST
+    - cron: "0 4 * * 1-5"
+    - cron: "0 7 * * 1-5"
+    - cron: "20 9 * * 1-5"
+    - cron: "40 9 * * 1-5"
+    - cron: "0 10 * * 1-5"
+    - cron: "20 10 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: ipo-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install requests pytest
+      - run: python -m pytest -q
+      - name: Fetch IPOs, build dashboard, send alerts
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          DASHBOARD_URL: https://honeyjani.github.io/ipo-tracker/
+        run: python ipo.py --no-open --site site --notify
+      - name: Save history and alert state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git diff --cached --quiet || (git commit -m "chore: update IPO data [skip ci]" && git push)
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
