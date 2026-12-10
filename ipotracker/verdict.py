@@ -1,0 +1,70 @@
+"""The backtested apply/skip rule and its plain-language wording."""
+from datetime import datetime, time
+
+from .models import Ipo, Stats, Verdict
+
+QIB_GREEN = 20
+TOTAL_GREEN = 10
+RED_BELOW = 2
+CLOSE_TIME = time(17, 0)
+EARLY_CUTOFF = time(12, 0)
+
+
+def rule(qib: float, total: float) -> str:
+    if qib < RED_BELOW or total < RED_BELOW:
+        return "red"
+    if qib >= QIB_GREEN and total >= TOTAL_GREEN:
+        return "green"
+    return "yellow"
+
+
+def _x(v: float) -> str:
+    return f"{v:.1f}x" if v < 10 else f"{v:.0f}x"
+
+
+def _reason(label: str, qib: float, total: float, stats: dict[str, Stats] | None) -> str:
+    numbers = f"Big institutions bid {_x(qib)} their share, total {_x(total)}."
+    if label == "green":
+        text = numbers + " Strong backing from the experts."
+    elif label == "red":
+        text = numbers + " Too little demand, especially from big institutions."
+    else:
+        text = numbers + " Some demand, but big institutions aren't strongly behind it."
+    s = (stats or {}).get(label)
+    if s and s.n:
+        text += f" This year {s.profit} of {s.n} such IPOs listed in profit."
+    return text
+
+
+def verdict_for(ipo: Ipo, now: datetime, stats: dict[str, Stats] | None = None) -> Verdict:
+    if ipo.category == "SME":
+        return Verdict("none", False, "SME: higher risk, not analysed")
+    today = now.date()
+    if ipo.status == "U" or ipo.close_date is None or ipo.close_date > today:
+        when = f" ({ipo.close_date.day} {ipo.close_date:%b})" if ipo.close_date else ""
+        return Verdict("wait", False, f"Wait, decide on the last day{when}")
+    if ipo.qib is None or ipo.total is None:
+        return Verdict("wait", False, "Subscription numbers not found")
+    label = rule(ipo.qib, ipo.total)
+    reason = _reason(label, ipo.qib, ipo.total, stats)
+    closed = ipo.status == "C" or ipo.close_date < today or now.time() >= CLOSE_TIME
+    if closed:
+        return Verdict(label, True, reason)
+    if label == "green" and now.time() < EARLY_CUTOFF:
+        label = "leaning_green"
+        reason += " It's still morning, so check again later."
+    return Verdict(label, False, reason, as_of=now.strftime("%H:%M"))
+
+
+def allotment_text(retail: float | None) -> str:
+    if retail is None:
+        return "unknown"
+    if retail <= 1:
+        return "very likely"
+    return f"about 1 in {round(retail)}"
+
+
+def lot_cost(price: float | None, lot: int | None) -> float | None:
+    if price is None or lot is None:
+        return None
+    return price * lot
