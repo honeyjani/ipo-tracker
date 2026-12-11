@@ -23,6 +23,12 @@ def test_morning_brief_lists_closing_and_opening_today():
     assert state["morning"] == "2026-12-10"
 
 
+def test_morning_brief_sent_when_run_starts_early():
+    # GitHub fired the 9:30 run at 8:59 IST on 11 Dec 2026; the brief must still go out.
+    msgs, _ = plan_alerts([closing(label="red"), opening()], datetime(2026, 12, 10, 8, 59), {}, [])
+    assert any("IPO plan for today" in m for m in msgs)
+
+
 def test_morning_brief_once_per_day():
     _, state = plan_alerts([closing()], datetime(2026, 12, 10, 9, 35), {}, [])
     msgs, _ = plan_alerts([closing()], datetime(2026, 12, 10, 12, 35), state, [])

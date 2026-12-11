@@ -9,7 +9,7 @@ from .models import Ipo, Verdict
 from .report import rupees
 from .verdict import CLOSE_TIME, _x, allotment_text, lot_cost
 
-MORNING_FROM = time(9, 0)
+MORNING_FROM = time(8, 0)  # GitHub's scheduler can fire the 9:30 run early
 VERDICT_FROM = time(14, 45)
 APPLY_BY = time(16, 0)
 FOOTER = "\n\n<i>Not financial advice.</i>"
