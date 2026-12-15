@@ -1,6 +1,10 @@
 {
   "error_day": "2026-12-15",
-  "errors_sent": [],
+  "errors_sent": [
+    "Live IPO list: website returned status 522",
+    "Subscription numbers: website returned status 522",
+    "Listing results: website returned status 522"
+  ],
   "morning": "2026-12-15",
   "pinned_id": 7,
   "sent": {
