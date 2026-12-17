@@ -1,6 +1,8 @@
 {
   "error_day": "2026-12-17",
-  "errors_sent": [],
+  "errors_sent": [
+    "Live IPO list: unexpected data format"
+  ],
   "morning": "2026-12-16",
   "pinned_id": 7,
   "sent": {
